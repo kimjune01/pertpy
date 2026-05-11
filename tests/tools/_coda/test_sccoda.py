@@ -103,6 +103,25 @@ def test_run_hmc_with_jax_key(adata):
     assert "effect_df_condition[T.Hpoly.Day3]" in mdata["coda"].varm
     assert "effect_df_condition[T.Salmonella]" in mdata["coda"].varm
 
+    # Verify that different JAX seeds produce different initial parameters
+    # (ensures the seed entropy is actually used, not silently mapped to 0)
+    mdata2 = sccoda.load(
+        adata,
+        type="cell_level",
+        generate_sample_level=True,
+        cell_type_identifier="cell_label",
+        sample_identifier="batch",
+        covariate_obs=["condition"],
+    )
+    mdata2 = sccoda.prepare(mdata2, formula="condition", reference_cell_type="Endocrine")
+    jax_key2 = jr.PRNGKey(43)
+    sccoda.run_hmc(mdata2, num_samples=100, num_warmup=50, rng_key=jax_key2)
+
+    # Different seeds should produce different initial parameters
+    init_params_1 = mdata["coda"].uns["scCODA_params"]["mcmc"]["init_params"]
+    init_params_2 = mdata2["coda"].uns["scCODA_params"]["mcmc"]["init_params"]
+    assert not np.allclose(init_params_1["alpha"], init_params_2["alpha"])
+
 
 def test_run_hmc_with_integer_seed(adata):
     """Test that run_hmc still works with integer seeds.
