@@ -144,10 +144,25 @@ def test_zero_contrast_vector_raises_error(MockLinearModel, test_adata_minimal):
 
     # Zero contrast vector should raise ValueError
     zero_contrast = np.array([0.0, 0.0])
-    with pytest.raises(ValueError, match="all zeros"):
+    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
         mod.test_contrasts(zero_contrast)
+
+    # Near-zero contrast from floating point artifacts
+    near_zero = np.array([1e-17, 0.0])
+    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+        mod.test_contrasts(near_zero)
+
+    # Contrast with NaN values
+    nan_contrast = np.array([0.0, np.nan])
+    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+        mod.test_contrasts(nan_contrast)
 
     # Dict of contrasts with a zero vector should also raise
     contrasts_dict = {"valid": np.array([1.0, 0.0]), "invalid": np.array([0.0, 0.0])}
-    with pytest.raises(ValueError, match="all zeros"):
+    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
         mod.test_contrasts(contrasts_dict)
+
+    # Test that integer name (0) is properly formatted in error message
+    contrasts_with_int_name = {0: np.array([0.0, 0.0])}
+    with pytest.raises(ValueError, match="'0'"):
+        mod.test_contrasts(contrasts_with_int_name)

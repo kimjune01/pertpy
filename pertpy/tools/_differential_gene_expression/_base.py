@@ -974,16 +974,22 @@ class LinearModelBase(MethodBase):
             contrasts = {None: contrasts}
         results = []
         for name, contrast in contrasts.items():
-            # Check if contrast vector is all zeros (fixes #693)
+            # Check if contrast vector is all zeros or contains NaNs (fixes #693)
             contrast_array = np.asarray(contrast)
-            if np.all(contrast_array == 0):
-                msg = (
-                    f"Contrast vector {name if name else ''} is all zeros. "
-                    "This typically indicates that you're trying to test an interaction "
-                    "or condition that wasn't included in the model design. "
-                    "Please check that your design formula includes all necessary terms."
-                )
-                raise ValueError(msg)
+
+            # Only apply numeric checks if the array is populated and numeric
+            if contrast_array.size > 0 and np.issubdtype(contrast_array.dtype, np.number):
+                if np.allclose(contrast_array, 0) or np.isnan(contrast_array).any():
+                    # Format name cleanly (handle None and falsy values like 0)
+                    name_str = f" '{name}'" if name is not None else ""
+                    msg = (
+                        f"Contrast vector{name_str} is all zeros or contains NaNs. "
+                        "This typically indicates that you're trying to test an interaction "
+                        "or condition that wasn't included in the model design. "
+                        "Please check that your design formula includes all necessary terms."
+                    )
+                    raise ValueError(msg)
+
             results.append(self._test_single_contrast(contrast, **kwargs).assign(contrast=name))
 
         results_df = pd.concat(results)
