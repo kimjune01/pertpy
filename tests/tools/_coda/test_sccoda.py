@@ -105,3 +105,33 @@ def test_make_arviz(adata):
     sccoda.run_nuts(mdata)
     arviz_data = sccoda.make_arviz(mdata, num_prior_samples=100)
     assert isinstance(arviz_data, DataTree)
+
+
+def test_plot_effects_umap(adata):
+    """Test that plot_effects_umap works with scCODA results.
+
+    Regression test for issue #780.
+    scCODA uses 'Final Parameter' column while tascCODA uses 'Effect' column.
+    """
+    adata_salm = adata[adata.obs["condition"].isin(["Control", "Salmonella"])]
+    mdata = sccoda.load(
+        adata_salm,
+        type="cell_level",
+        generate_sample_level=True,
+        cell_type_identifier="cell_label",
+        sample_identifier="batch",
+        covariate_obs=["condition"],
+    )
+    mdata = sccoda.prepare(mdata, formula="condition", reference_cell_type="Goblet")
+    sccoda.run_nuts(mdata, num_samples=100, num_warmup=50)
+
+    # Compute UMAP for the RNA modality
+    sc.pp.pca(mdata["rna"])
+    sc.pp.neighbors(mdata["rna"])
+    sc.tl.umap(mdata["rna"])
+
+    # This should not raise KeyError: 'Effect'
+    fig = sccoda.plot_effects_umap(
+        mdata, effect_name="effect_df_condition[T.Salmonella]", cluster_key="cell_label", return_fig=True
+    )
+    assert fig is not None

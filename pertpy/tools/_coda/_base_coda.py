@@ -2208,7 +2208,17 @@ class CompositionalModel2(ABC):
                 cluster: palette(i % palette.N) for i, cluster in enumerate(data_rna.obs[cluster_key].unique().tolist())
             }
         for _, effect in enumerate(effect_name):
-            data_rna.obs[effect] = [data_coda.varm[effect].loc[f"{c}", "Effect"] for c in data_rna.obs[cluster_key]]
+            # Determine which column to use based on model type (fixes #780)
+            # tascCODA uses "Effect", scCODA uses "Final Parameter"
+            effect_varm = data_coda.varm[effect]
+            if "Effect" in effect_varm.columns:
+                effect_col = "Effect"
+            elif "Final Parameter" in effect_varm.columns:
+                effect_col = "Final Parameter"
+            else:
+                msg = f"Could not find effect column in varm[{effect}]. Expected 'Effect' (tascCODA) or 'Final Parameter' (scCODA)."
+                raise KeyError(msg)
+            data_rna.obs[effect] = [effect_varm.loc[f"{c}", effect_col] for c in data_rna.obs[cluster_key]]
         if kwargs.get("vmin"):
             vmin = kwargs["vmin"]
             kwargs.pop("vmin")
