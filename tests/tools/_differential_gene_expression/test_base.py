@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from importlib.util import find_spec
 
+import numpy as np
 import pandas as pd
 import pytest
 from pandas.core.api import DataFrame
@@ -124,3 +125,29 @@ def test_plot_multicomparison_fc_default_figsize(MockLinearModel, test_adata_min
     # even with default figsize (which may cause heatmap to hide labels)
     fig = mod.plot_multicomparison_fc(results_df, return_fig=True)
     assert fig is not None
+
+
+def test_zero_contrast_vector_raises_error(MockLinearModel, test_adata_minimal):
+    """Test that test_contrasts raises ValueError for all-zero contrast vector.
+
+    Regression test for issue #693.
+    When a contrast vector is all zeros (e.g., from a misspecified interaction),
+    the method should raise a clear error instead of returning nonsense results.
+    """
+
+    class _MockWithTestSingle(MockLinearModel):
+        def _test_single_contrast(self, contrast: Sequence[float], **kwargs) -> DataFrame:
+            # Return a dummy dataframe - we should never get here with zero contrast
+            return pd.DataFrame({"variable": ["gene1"], "log_fc": [0.0], "p_value": [np.nan]})
+
+    mod = _MockWithTestSingle(test_adata_minimal, "~condition")
+
+    # Zero contrast vector should raise ValueError
+    zero_contrast = np.array([0.0, 0.0])
+    with pytest.raises(ValueError, match="all zeros"):
+        mod.test_contrasts(zero_contrast)
+
+    # Dict of contrasts with a zero vector should also raise
+    contrasts_dict = {"valid": np.array([1.0, 0.0]), "invalid": np.array([0.0, 0.0])}
+    with pytest.raises(ValueError, match="all zeros"):
+        mod.test_contrasts(contrasts_dict)

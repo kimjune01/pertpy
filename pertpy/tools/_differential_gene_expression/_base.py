@@ -966,11 +966,24 @@ class LinearModelBase(MethodBase):
 
         Returns:
             A dataframe with the results.
+
+        Raises:
+            ValueError: If any contrast vector is all zeros (typically indicates a misspecified model).
         """
         if not isinstance(contrasts, dict):
             contrasts = {None: contrasts}
         results = []
         for name, contrast in contrasts.items():
+            # Check if contrast vector is all zeros (fixes #693)
+            contrast_array = np.asarray(contrast)
+            if np.all(contrast_array == 0):
+                msg = (
+                    f"Contrast vector {name if name else ''} is all zeros. "
+                    "This typically indicates that you're trying to test an interaction "
+                    "or condition that wasn't included in the model design. "
+                    "Please check that your design formula includes all necessary terms."
+                )
+                raise ValueError(msg)
             results.append(self._test_single_contrast(contrast, **kwargs).assign(contrast=name))
 
         results_df = pd.concat(results)
