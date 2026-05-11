@@ -75,6 +75,28 @@ def test_run_nuts(adata):
     assert mdata["coda"].varm["intercept_df"].shape == (8, 5)
 
 
+def test_run_hmc(adata):
+    """Test that run_hmc works with JAX PRNGKey.
+
+    Regression test for issue #883.
+    JAX keys were incompatible with numpy's random.default_rng.
+    """
+    mdata = sccoda.load(
+        adata,
+        type="cell_level",
+        generate_sample_level=True,
+        cell_type_identifier="cell_label",
+        sample_identifier="batch",
+        covariate_obs=["condition"],
+    )
+    mdata = sccoda.prepare(mdata, formula="condition", reference_cell_type="Endocrine")
+    # This should not raise TypeError about JAX key incompatibility
+    sccoda.run_hmc(mdata, num_samples=100, num_warmup=50, rng_key=42)
+    assert "effect_df_condition[T.Hpoly.Day10]" in mdata["coda"].varm
+    assert "effect_df_condition[T.Hpoly.Day3]" in mdata["coda"].varm
+    assert "effect_df_condition[T.Salmonella]" in mdata["coda"].varm
+
+
 def test_credible_effects(adata):
     adata_salm = adata[adata.obs["condition"].isin(["Control", "Salmonella"])]
     mdata = sccoda.load(

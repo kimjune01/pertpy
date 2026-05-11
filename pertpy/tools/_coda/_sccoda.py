@@ -201,7 +201,14 @@ class Sccoda(CompositionalModel2):
         beta_nobl_size = [D, P - 1]
 
         # Initial MCMC states
-        rng = np.random.default_rng(seed=rng_key)
+        # Convert JAX PRNGKey to integer seed for numpy (fixes #883)
+        if hasattr(rng_key, "dtype") and "key" in str(rng_key.dtype):
+            # JAX PRNGKey - extract integer seed
+            seed = int(rng_key[0])
+        else:
+            # Already an integer
+            seed = int(rng_key) if rng_key is not None else None
+        rng = np.random.default_rng(seed=seed)
 
         sample_adata.uns["scCODA_params"]["mcmc"]["init_params"] = {
             "sigma_d": np.ones(dtype=np.float64, shape=sigma_size),
