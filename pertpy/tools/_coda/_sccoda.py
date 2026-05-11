@@ -212,10 +212,14 @@ class Sccoda(CompositionalModel2):
                     import jax.random as jr
                     # jax.random.key_data works across all JAX versions
                     key_bits = jr.key_data(rng_key)
-                    # Convert to flat list of Python ints for numpy
-                    # np.random.default_rng accepts sequences for better entropy
+                    # XOR all elements to preserve entropy as a single integer
+                    # This maintains compatibility with sklearn, torch, etc. that expect int
                     key_bits_flat = np.ravel(key_bits)
-                    seed = [int(x) for x in key_bits_flat]
+                    seed = 0
+                    for x in key_bits_flat:
+                        seed ^= int(x)
+                    # Ensure seed stays within uint32 bounds for maximum compatibility
+                    seed = seed & 0xFFFFFFFF
                 except (ImportError, AttributeError, IndexError, TypeError) as e:
                     msg = f"Failed to extract seed from JAX PRNGKey: {e}. Please pass an integer seed instead."
                     raise ValueError(msg) from e
