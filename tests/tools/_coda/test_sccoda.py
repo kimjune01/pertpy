@@ -75,11 +75,39 @@ def test_run_nuts(adata):
     assert mdata["coda"].varm["intercept_df"].shape == (8, 5)
 
 
-def test_run_hmc(adata):
+def test_run_hmc_with_jax_key(adata):
     """Test that run_hmc works with JAX PRNGKey.
 
     Regression test for issue #883.
     JAX keys were incompatible with numpy's random.default_rng.
+    """
+    pytest.importorskip("jax")
+    import jax.random as jr
+
+    mdata = sccoda.load(
+        adata,
+        type="cell_level",
+        generate_sample_level=True,
+        cell_type_identifier="cell_label",
+        sample_identifier="batch",
+        covariate_obs=["condition"],
+    )
+    mdata = sccoda.prepare(mdata, formula="condition", reference_cell_type="Endocrine")
+
+    # Create a JAX PRNGKey and pass it to run_hmc
+    # This should not raise TypeError about JAX key incompatibility
+    jax_key = jr.PRNGKey(42)
+    sccoda.run_hmc(mdata, num_samples=100, num_warmup=50, rng_key=jax_key)
+
+    assert "effect_df_condition[T.Hpoly.Day10]" in mdata["coda"].varm
+    assert "effect_df_condition[T.Hpoly.Day3]" in mdata["coda"].varm
+    assert "effect_df_condition[T.Salmonella]" in mdata["coda"].varm
+
+
+def test_run_hmc_with_integer_seed(adata):
+    """Test that run_hmc still works with integer seeds.
+
+    Ensures backward compatibility after #883 fix.
     """
     mdata = sccoda.load(
         adata,
@@ -90,11 +118,11 @@ def test_run_hmc(adata):
         covariate_obs=["condition"],
     )
     mdata = sccoda.prepare(mdata, formula="condition", reference_cell_type="Endocrine")
-    # This should not raise TypeError about JAX key incompatibility
+
+    # Integer seed should still work
     sccoda.run_hmc(mdata, num_samples=100, num_warmup=50, rng_key=42)
+
     assert "effect_df_condition[T.Hpoly.Day10]" in mdata["coda"].varm
-    assert "effect_df_condition[T.Hpoly.Day3]" in mdata["coda"].varm
-    assert "effect_df_condition[T.Salmonella]" in mdata["coda"].varm
 
 
 def test_credible_effects(adata):

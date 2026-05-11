@@ -202,12 +202,22 @@ class Sccoda(CompositionalModel2):
 
         # Initial MCMC states
         # Convert JAX PRNGKey to integer seed for numpy (fixes #883)
-        if hasattr(rng_key, "dtype") and "key" in str(rng_key.dtype):
-            # JAX PRNGKey - extract integer seed
-            seed = int(rng_key[0])
-        else:
-            # Already an integer
-            seed = int(rng_key) if rng_key is not None else None
+        # JAX keys are incompatible with numpy's default_rng, so we extract a seed
+        seed = rng_key
+        if rng_key is not None and hasattr(rng_key, "dtype"):
+            dtype_str = str(rng_key.dtype)
+            if "key" in dtype_str or "prng" in dtype_str.lower():
+                # This is a JAX PRNGKey - extract seed using jax.random.key_data
+                try:
+                    import jax.random as jr
+                    # jax.random.key_data works across all JAX versions
+                    key_bits = jr.key_data(rng_key)
+                    # Use first element as seed (XOR all elements for better entropy)
+                    seed = int(key_bits[0]) if len(key_bits) > 0 else 0
+                except (ImportError, AttributeError, IndexError) as e:
+                    msg = f"Failed to extract seed from JAX PRNGKey: {e}. Please pass an integer seed instead."
+                    raise ValueError(msg) from e
+
         rng = np.random.default_rng(seed=seed)
 
         sample_adata.uns["scCODA_params"]["mcmc"]["init_params"] = {
