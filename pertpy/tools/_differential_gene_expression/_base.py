@@ -974,16 +974,19 @@ class LinearModelBase(MethodBase):
             contrasts = {None: contrasts}
         results = []
         for name, contrast in contrasts.items():
-            # Check if contrast vector is all zeros or contains NaNs (fixes #693)
+            # Check if contrast vector is all zeros or contains non-finite values (fixes #693)
             contrast_array = np.asarray(contrast)
 
-            # Only apply numeric checks if the array is populated and numeric
-            if contrast_array.size > 0 and np.issubdtype(contrast_array.dtype, np.number):
-                if np.allclose(contrast_array, 0) or np.isnan(contrast_array).any():
+            # Only apply numeric checks if the array is populated and numeric (incl. boolean)
+            is_numeric = np.issubdtype(contrast_array.dtype, np.number) or np.issubdtype(
+                contrast_array.dtype, np.bool_
+            )
+            if contrast_array.size > 0 and is_numeric:
+                if np.allclose(contrast_array, 0) or not np.isfinite(contrast_array).all():
                     # Format name cleanly (handle None and falsy values like 0)
                     name_str = f" '{name}'" if name is not None else ""
                     msg = (
-                        f"Contrast vector{name_str} is all zeros or contains NaNs. "
+                        f"Contrast vector{name_str} is all zeros or contains non-finite values (NaN or Infinity). "
                         "This typically indicates that you're trying to test an interaction "
                         "or condition that wasn't included in the model design. "
                         "Please check that your design formula includes all necessary terms."
