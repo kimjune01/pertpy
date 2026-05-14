@@ -144,25 +144,77 @@ def test_zero_contrast_vector_raises_error(MockLinearModel, test_adata_minimal):
 
     # Zero contrast vector should raise ValueError
     zero_contrast = np.array([0.0, 0.0])
-    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
         mod.test_contrasts(zero_contrast)
 
     # Near-zero contrast from floating point artifacts
     near_zero = np.array([1e-17, 0.0])
-    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
         mod.test_contrasts(near_zero)
 
     # Contrast with NaN values
     nan_contrast = np.array([0.0, np.nan])
-    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
         mod.test_contrasts(nan_contrast)
 
     # Dict of contrasts with a zero vector should also raise
     contrasts_dict = {"valid": np.array([1.0, 0.0]), "invalid": np.array([0.0, 0.0])}
-    with pytest.raises(ValueError, match="all zeros or contains NaNs"):
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
         mod.test_contrasts(contrasts_dict)
 
     # Test that integer name (0) is properly formatted in error message
     contrasts_with_int_name = {0: np.array([0.0, 0.0])}
     with pytest.raises(ValueError, match="'0'"):
         mod.test_contrasts(contrasts_with_int_name)
+
+
+def test_boolean_zero_contrast_raises_error(MockLinearModel, test_adata_minimal):
+    """Boolean all-False contrast should raise ValueError.
+
+    Regression test: bool dtype is not a subtype of np.number, so the validation
+    block was previously skipped for boolean arrays.
+    """
+
+    class _MockWithTestSingle(MockLinearModel):
+        def _test_single_contrast(self, contrast: Sequence[float], **kwargs) -> DataFrame:
+            return pd.DataFrame({"variable": ["gene1"], "log_fc": [0.0], "p_value": [np.nan]})
+
+    mod = _MockWithTestSingle(test_adata_minimal, "~condition")
+
+    bool_contrast = np.array([False, False])
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
+        mod.test_contrasts(bool_contrast)
+
+
+def test_infinity_contrast_raises_error(MockLinearModel, test_adata_minimal):
+    """Contrast containing +Infinity should raise ValueError.
+
+    Regression test: np.isnan only catches NaN; +Inf was previously not caught.
+    """
+
+    class _MockWithTestSingle(MockLinearModel):
+        def _test_single_contrast(self, contrast: Sequence[float], **kwargs) -> DataFrame:
+            return pd.DataFrame({"variable": ["gene1"], "log_fc": [0.0], "p_value": [np.nan]})
+
+    mod = _MockWithTestSingle(test_adata_minimal, "~condition")
+
+    inf_contrast = np.array([np.inf, 1.0])
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
+        mod.test_contrasts(inf_contrast)
+
+
+def test_negative_infinity_contrast_raises_error(MockLinearModel, test_adata_minimal):
+    """Contrast containing -Infinity should raise ValueError.
+
+    Regression test: np.isnan only catches NaN; -Inf was previously not caught.
+    """
+
+    class _MockWithTestSingle(MockLinearModel):
+        def _test_single_contrast(self, contrast: Sequence[float], **kwargs) -> DataFrame:
+            return pd.DataFrame({"variable": ["gene1"], "log_fc": [0.0], "p_value": [np.nan]})
+
+    mod = _MockWithTestSingle(test_adata_minimal, "~condition")
+
+    neg_inf_contrast = np.array([-np.inf, 1.0])
+    with pytest.raises(ValueError, match="all zeros or contains non-finite values"):
+        mod.test_contrasts(neg_inf_contrast)
